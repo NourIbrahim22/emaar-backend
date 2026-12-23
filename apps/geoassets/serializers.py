@@ -1,21 +1,25 @@
 from rest_framework_gis.serializers import GeoFeatureModelSerializer
 from rest_framework import serializers
-from .models import AdminUnit, Building
+from .models import AdminBoundary, SpatialAsset, VitalFacility
 
 
-class AdminUnitSerializer(serializers.ModelSerializer):
+class AdminBoundarySerializer(serializers.ModelSerializer):
     class Meta:
-        model = AdminUnit
-        fields = ('id', 'pcode', 'name', 'parent')
+        model = AdminBoundary
+        fields = ('id', 'p_code', 'governorate_district', 'h3_index')
 
 
-class BuildingGeoSerializer(GeoFeatureModelSerializer):
-    admin_unit_name = serializers.CharField(source='admin_unit.name', read_only=True)
+class SpatialAssetGeoSerializer(GeoFeatureModelSerializer):
+    p_code_name = serializers.CharField(source='p_code.governorate_district', read_only=True)
 
     class Meta:
-        model = Building
-        geo_field = 'geom'
-        fields = (
-            'id', 'osm_id', 'admin_unit', 'admin_unit_name',
-            'area_sqm', 'damage_level', 'confidence', 'verified',
-        )
+        model = SpatialAsset
+        geo_field = 'geometry'
+        fields = ('id', 'p_code', 'p_code_name', 'area_sqm', 'damage_level', 'minio_image_path')
+
+
+class VitalFacilityGeoSerializer(GeoFeatureModelSerializer):
+    class Meta:
+        model = VitalFacility
+        geo_field = 'geometry'
+        fields = ('id', 'facility_type', 'p_code')

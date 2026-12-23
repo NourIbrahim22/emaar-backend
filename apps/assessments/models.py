@@ -1,3 +1,49 @@
 from django.db import models
+from django.contrib.gis.db import models
+from apps.common.models import UUIDModel
 
-# Create your models here.
+
+class ProcessingJob(UUIDModel):
+    JOB_TYPES = [
+        ('segmentation', 'تجزئة'),
+        ('damage_detection', 'كشف أضرار'),
+        ('osm_import', 'استيراد OSM'),
+    ]
+    STATUS_CHOICES = [
+        ('pending', 'قيد الانتظار'),
+        ('running', 'قيد التنفيذ'),
+        ('completed', 'مكتمل'),
+        ('failed', 'فشل'),
+    ]
+    initiated_by = models.ForeignKey('accounts.User', on_delete=models.PROTECT)
+    job_type = models.CharField(max_length=30, choices=JOB_TYPES)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    minio_source_path = models.CharField(max_length=500)
+
+
+class AuditLog(UUIDModel):
+    user = models.ForeignKey('accounts.User', on_delete=models.PROTECT)
+    action_type = models.CharField(max_length=100)
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+
+class SmartNotification(UUIDModel):
+    recipient = models.ForeignKey('accounts.User', on_delete=models.CASCADE, related_name='notifications')
+    notification_type = models.CharField(max_length=50)
+    message_content = models.TextField()
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SecurityHazard(UUIDModel):
+    reported_by = models.ForeignKey('accounts.User', on_delete=models.PROTECT)
+    geometry = models.PointField()
+    hazard_type = models.CharField(max_length=50)
+    is_cleared = models.BooleanField(default=False)
+
+
+class FieldTask(UUIDModel):
+    asset = models.ForeignKey('geoassets.SpatialAsset', on_delete=models.CASCADE, related_name='tasks')
+    assigned_user = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
+    security_warning = models.TextField(blank=True)
+    drone_image_path = models.CharField(max_length=500, blank=True)
