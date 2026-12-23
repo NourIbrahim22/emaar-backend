@@ -1,0 +1,22 @@
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+from .views import (
+    AuditLogListView,
+    FieldTaskViewSet,
+    ProcessingJobViewSet,
+    SecurityHazardViewSet,
+    SmartNotificationListView,
+    SmartNotificationMarkReadView,
+)
+
+router = DefaultRouter()
+router.register('field-tasks', FieldTaskViewSet, basename='field-tasks')
+router.register('processing-jobs', ProcessingJobViewSet, basename='processing-jobs')
+router.register('hazards', SecurityHazardViewSet, basename='hazards')
+
+urlpatterns = [
+    path('audit-logs/', AuditLogListView.as_view(), name='audit-logs'),
+    path('notifications/', SmartNotificationListView.as_view(), name='notifications'),
+    path('notifications/<uuid:pk>/read/', SmartNotificationMarkReadView.as_view(), name='notification-read'),
+    path('', include(router.urls)),
+]
