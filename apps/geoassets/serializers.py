@@ -15,11 +15,16 @@ class SpatialAssetGeoSerializer(GeoFeatureModelSerializer):
     class Meta:
         model = SpatialAsset
         geo_field = 'geometry'
-        fields = ('id', 'p_code', 'p_code_name', 'area_sqm', 'damage_level', 'minio_image_path')
+        fields = (
+            'id', 'p_code', 'p_code_name', 'area_sqm',
+            'damage_level', 'minio_image_path',
+        )
 
 
 class VitalFacilityGeoSerializer(GeoFeatureModelSerializer):
+    p_code_name = serializers.CharField(source='p_code.governorate_district', read_only=True)
+
     class Meta:
         model = VitalFacility
         geo_field = 'geometry'
-        fields = ('id', 'facility_type', 'p_code')
+        fields = ('id', 'facility_type', 'p_code', 'p_code_name')

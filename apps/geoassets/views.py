@@ -37,4 +37,5 @@ class VitalFacilityListView(generics.ListAPIView):
     queryset = VitalFacility.objects.select_related('p_code').all()
     serializer_class = VitalFacilityGeoSerializer
     permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
     filterset_fields = ['facility_type', 'p_code']
