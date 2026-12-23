@@ -5,7 +5,10 @@ class RolePermission(BasePermission):
     allowed_roles = []
 
     def has_permission(self, request, view):
-        return request.user.is_authenticated and request.user.role in self.allowed_roles
+        if not request.user.is_authenticated:
+            return False
+        role = getattr(request.user, 'role', None)
+        return role is not None and role.role_name in self.allowed_roles
 
 
 class CanApproveAssessment(RolePermission):
