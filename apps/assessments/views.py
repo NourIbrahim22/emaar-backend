@@ -3,6 +3,7 @@ from rest_framework import filters, generics, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
+from .utils import log_action
 
 from .models import (
     AuditLog,
@@ -20,6 +21,7 @@ from .serializers import (
     SecurityHazardGeoSerializer,
     SmartNotificationSerializer,
 )
+from .utils import log_action
 
 
 class AuditLogListView(generics.ListAPIView):
@@ -56,6 +58,7 @@ class FieldTaskViewSet(ModelViewSet):
 
     def perform_create(self, serializer):
         task = serializer.save()
+        log_action(self.request.user, 'field_task_created')
         if task.assigned_user:
             SmartNotification.objects.create(
                 recipient=task.assigned_user,
@@ -89,6 +92,7 @@ class FieldTaskViewSet(ModelViewSet):
         if drone_path:
             task.drone_image_path = drone_path
         task.save()
+        log_action(request.user, 'field_task_completed')
         return Response(FieldTaskSerializer(task).data)
 
 
@@ -106,6 +110,7 @@ class ProcessingJobViewSet(ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(initiated_by=self.request.user)
+        log_action(self.request.user, 'processing_job_created')
 
 
 class SecurityHazardViewSet(ModelViewSet):
@@ -124,6 +129,7 @@ class SecurityHazardViewSet(ModelViewSet):
 
     def perform_create(self, serializer):
         hazard = serializer.save(reported_by=self.request.user)
+        log_action(self.request.user, 'security_hazard_reported')
         # إشعار موظفي الإدارة
         from apps.accounts.models import User
 
@@ -140,6 +146,7 @@ class SecurityHazardViewSet(ModelViewSet):
         hazard = self.get_object()
         hazard.is_cleared = True
         hazard.save()
+        log_action(request.user, 'security_hazard_cleared')
         return Response({'status': 'cleared'})
 
 
