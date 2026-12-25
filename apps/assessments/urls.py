@@ -1,5 +1,7 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
+from .reviews import AssessmentViewSet, Dashboard
+from .reports import EmployeeReports, FieldTeamReports
 from .views import (
     AuditLogListView,
     FieldTaskViewSet,
@@ -10,11 +12,15 @@ from .views import (
 )
 
 router = DefaultRouter()
+router.register('employee-reports', EmployeeReports, basename='employee-reports')
+router.register('field-team-reports', FieldTeamReports, basename='field-team-reports')
+router.register('damage-assessments', AssessmentViewSet, basename='assessment')
 router.register('field-tasks', FieldTaskViewSet, basename='field-tasks')
 router.register('processing-jobs', ProcessingJobViewSet, basename='processing-jobs')
 router.register('hazards', SecurityHazardViewSet, basename='hazards')
 
 urlpatterns = [
+    path('dashboard/', Dashboard.as_view()),
     path('audit-logs/', AuditLogListView.as_view(), name='audit-logs'),
     path('notifications/', SmartNotificationListView.as_view(), name='notifications'),
     path('notifications/<uuid:pk>/read/', SmartNotificationMarkReadView.as_view(), name='notification-read'),

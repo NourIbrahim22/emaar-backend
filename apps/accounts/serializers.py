@@ -1,8 +1,19 @@
 from rest_framework import serializers
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from django.contrib.auth import get_user_model
 from .models import Role, UserSession
 
 User = get_user_model()
+
+
+class LoginSerializer(TokenObtainPairSerializer):
+    def validate(self, attrs):
+        identifier = attrs['username'].strip()
+        if '@' in identifier and not User.objects.filter(username=identifier).exists():
+            matches = list(User.objects.filter(email__iexact=identifier).values_list('username', flat=True)[:2])
+            if len(matches) == 1:
+                identifier = matches[0]
+        return super().validate({**attrs, 'username': identifier})
 
 
 class RoleSerializer(serializers.ModelSerializer):
@@ -26,7 +37,7 @@ class UserSerializer(serializers.ModelSerializer):
 
 class RegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=8)
-    role_name = serializers.CharField(write_only=True, required=False, default='engineer')
+    role_name = serializers.ChoiceField(choices=['engineer', 'field_team', 'donor'], write_only=True, default='engineer')
 
     class Meta:
         model = User

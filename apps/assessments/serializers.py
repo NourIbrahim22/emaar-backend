@@ -20,7 +20,20 @@ class AuditLogSerializer(serializers.ModelSerializer):
         read_only_fields = ('id', 'timestamp')
 
 
-class FieldTaskSerializer(serializers.ModelSerializer):
+class AssignmentMixin:
+    def validate_assigned_user(self, user):
+        if user and (not user.is_active or getattr(user.role, 'role_name', None) not in ('field_team', 'engineer')):
+            raise serializers.ValidationError('Expected an active engineer or field team member.')
+        return user
+
+
+class FieldTaskSerializer(AssignmentMixin, serializers.ModelSerializer):
+    location = serializers.CharField(source='asset.p_code.governorate_district', read_only=True)
+    coordinates = serializers.SerializerMethodField()
+
+    def get_coordinates(self, obj):
+        return obj.asset.geometry.centroid.coords
+
     asset_damage = serializers.CharField(source='asset.damage_level', read_only=True)
     asset_area = serializers.DecimalField(
         source='asset.area_sqm', read_only=True, max_digits=12, decimal_places=2
@@ -37,15 +50,23 @@ class FieldTaskSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'asset', 'asset_damage', 'asset_area',
             'assigned_user', 'assigned_user_name', 'assigned_user_role',
-            'security_warning', 'drone_image_path',
+            'priority', 'created_at', 'due_date', 'observed_damage', 'field_notes',
+            'security_warning', 'drone_image_path', 'status', 'location', 'coordinates',
         )
-        read_only_fields = ('id',)
+        read_only_fields = ('id', 'asset', 'created_at')
+
+    def validate(self, attrs):
+        request = self.context.get('request')
+        if request and getattr(request.user.role, 'role_name', None) == 'field_team':
+            if attrs.keys() & {'assigned_user', 'priority', 'due_date', 'security_warning'}:
+                raise serializers.ValidationError('Only managers can change the assignment.')
+        return attrs
 
 
-class FieldTaskCreateSerializer(serializers.ModelSerializer):
+class FieldTaskCreateSerializer(AssignmentMixin, serializers.ModelSerializer):
     class Meta:
         model = FieldTask
-        fields = ('asset', 'assigned_user', 'security_warning')
+        fields = ('id', 'asset', 'assigned_user', 'security_warning', 'priority', 'due_date')
 
 
 class ProcessingJobSerializer(serializers.ModelSerializer):
@@ -56,10 +77,10 @@ class ProcessingJobSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProcessingJob
         fields = (
-            'id', 'initiated_by', 'initiated_by_name', 'job_type',
+            'id', 'initiated_by', 'initiated_by_name', 'job_type', 'asset', 'created_at',
             'status', 'minio_source_path',
         )
-        read_only_fields = ('id', 'initiated_by', 'status')
+        read_only_fields = ('id', 'initiated_by', 'status', 'asset')
 
 
 class SecurityHazardGeoSerializer(GeoFeatureModelSerializer):
@@ -74,7 +95,7 @@ class SecurityHazardGeoSerializer(GeoFeatureModelSerializer):
             'id', 'reported_by', 'reported_by_name',
             'hazard_type', 'is_cleared',
         )
-        read_only_fields = ('id', 'reported_by')
+        read_only_fields = ('id', 'reported_by', 'is_cleared')
 
 
 class SmartNotificationSerializer(serializers.ModelSerializer):

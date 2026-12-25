@@ -16,6 +16,11 @@ import os
 GDAL_LIBRARY_PATH = r'C:\OSGeo4W\bin\gdal313.dll'
 GEOS_LIBRARY_PATH = r'C:\OSGeo4W\bin\geos_c.dll'
 
+# Use the PROJ database distributed with the selected GDAL library.
+proj_dir = Path(GDAL_LIBRARY_PATH).parent.parent / 'share' / 'proj'
+if (proj_dir / 'proj.db').is_file():
+    os.environ.setdefault('PROJ_DATA', str(proj_dir))
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -43,6 +48,7 @@ INSTALLED_APPS = [
     'django.contrib.gis',
     'django_filters',
     'rest_framework',
+    'rest_framework_simplejwt.token_blacklist',
     'rest_framework_gis',
     'apps.accounts',
     'apps.geoassets',
@@ -51,6 +57,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'config.cors.LocalFrontend',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -129,6 +136,8 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
 
 
 # Email
@@ -142,6 +151,7 @@ MAILERS = {
 AUTH_USER_MODEL = 'accounts.User'
 
 REST_FRAMEWORK = {
+    'URL_FORMAT_OVERRIDE': None,
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),

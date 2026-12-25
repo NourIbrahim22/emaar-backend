@@ -4,6 +4,8 @@ from apps.common.models import UUIDModel
 
 
 class ProcessingJob(UUIDModel):
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
+    asset = models.ForeignKey('geoassets.SpatialAsset', null=True, on_delete=models.SET_NULL)
     JOB_TYPES = [
         ('segmentation', 'تجزئة'),
         ('damage_detection', 'كشف أضرار'),
@@ -45,5 +47,17 @@ class SecurityHazard(UUIDModel):
 class FieldTask(UUIDModel):
     asset = models.ForeignKey('geoassets.SpatialAsset', on_delete=models.CASCADE, related_name='tasks')
     assigned_user = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
+    status = models.CharField(max_length=16, default='pending', choices=[
+        (s, s) for s in ('pending', 'in_progress', 'completed')
+    ])
+    priority = models.CharField(max_length=8, default='medium', choices=[
+        (s, s) for s in ('low', 'medium', 'high')
+    ])
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
+    due_date = models.DateField(null=True, blank=True)
+    observed_damage = models.CharField(max_length=20, blank=True, choices=[
+        (s, s) for s in ('intact', 'minor', 'major', 'destroyed')
+    ])
+    field_notes = models.TextField(blank=True)
     security_warning = models.TextField(blank=True)
     drone_image_path = models.CharField(max_length=500, blank=True)

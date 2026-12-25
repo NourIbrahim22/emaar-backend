@@ -3,7 +3,8 @@ from rest_framework import filters, generics, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
-from .utils import log_action
+from django.db import transaction
+from django.db.models import F
 
 from .models import (
     AuditLog,
@@ -27,7 +28,7 @@ from .utils import log_action
 class AuditLogListView(generics.ListAPIView):
     queryset = AuditLog.objects.select_related('user__role').all()
     serializer_class = AuditLogSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsGovEmployee]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
     filterset_fields = ['user', 'action_type']
     ordering_fields = ['timestamp']
@@ -36,12 +37,12 @@ class AuditLogListView(generics.ListAPIView):
 
 class FieldTaskViewSet(ModelViewSet):
     queryset = FieldTask.objects.select_related(
-        'asset', 'assigned_user__role'
+        'asset__p_code', 'assigned_user__role'
     ).all()
     serializer_class = FieldTaskSerializer
     permission_classes = [permissions.IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.OrderingFilter]
-    filterset_fields = ['asset', 'assigned_user']
+    filterset_fields = ['asset', 'assigned_user', 'status']
     ordering_fields = ['id']
 
     def get_serializer_class(self):
@@ -49,22 +50,32 @@ class FieldTaskViewSet(ModelViewSet):
             return FieldTaskCreateSerializer
         return FieldTaskSerializer
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if IsFieldTeam().has_permission(self.request, self):
+            return qs.filter(assigned_user=self.request.user)
+        return qs
+
     def get_permissions(self):
         if self.action in ('create', 'destroy'):
             return [IsEngineerOrGov()]
-        if self.action in ('partial_update', 'update'):
-            return [IsFieldTeam() | IsEngineerOrGov()]
-        return [permissions.IsAuthenticated()]
+        return [(IsFieldTeam | IsEngineerOrGov)()]
 
+    @transaction.atomic
     def perform_create(self, serializer):
-        task = serializer.save()
+        serializer.save()
         log_action(self.request.user, 'field_task_created')
-        if task.assigned_user:
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        previous = serializer.instance.assigned_user_id
+        task = serializer.save()
+        if task.assigned_user_id and task.assigned_user_id != previous:
             SmartNotification.objects.create(
-                recipient=task.assigned_user,
-                notification_type='field_task_assigned',
-                message_content=f'تم تعيين مهمة ميدانية جديدة لك: {task.id}',
+                recipient=task.assigned_user, notification_type='field_task_assigned',
+                message_content=f'تم تعيين مهمة ميدانية جديدة لك: {task.pk}',
             )
+        log_action(self.request.user, 'field_task_updated')
 
     @action(detail=False, methods=['get'], url_path='my')
     def my_tasks(self, request):
@@ -73,25 +84,22 @@ class FieldTaskViewSet(ModelViewSet):
                 {'detail': 'هذا الإجراء متاح للفريق الميداني فقط.'},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        qs = self.get_queryset().filter(assigned_user=request.user)
+        qs = self.filter_queryset(self.get_queryset())
         serializer = self.get_serializer(qs, many=True)
         return Response(serializer.data)
 
     @action(detail=True, methods=['patch'], url_path='complete')
+    @transaction.atomic
     def complete(self, request, pk=None):
         task = self.get_object()
-        if task.assigned_user != request.user and not (
-            request.user.role
-            and request.user.role.role_name in ('engineer', 'gov_employee')
-        ):
-            return Response(
-                {'detail': 'غير مصرح لك بإكمال هذه المهمة.'},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        drone_path = request.data.get('drone_image_path')
-        if drone_path:
-            task.drone_image_path = drone_path
-        task.save()
+        serializer = self.get_serializer(task, data={
+            'status': 'completed',
+            'field_notes': request.data.get('field_notes', task.field_notes),
+            'observed_damage': request.data.get('observed_damage', task.observed_damage),
+            'drone_image_path': request.data.get('drone_image_path', task.drone_image_path),
+        }, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
         log_action(request.user, 'field_task_completed')
         return Response(FieldTaskSerializer(task).data)
 
@@ -101,12 +109,18 @@ class ProcessingJobViewSet(ModelViewSet):
     serializer_class = ProcessingJobSerializer
     permission_classes = [permissions.IsAuthenticated]
     filter_backends = [DjangoFilterBackend]
-    filterset_fields = ['job_type', 'status']
+    filterset_fields = ['job_type', 'status', 'asset']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.request.query_params.get('mine') == 'true':
+            qs = qs.filter(initiated_by=self.request.user)
+        return qs.order_by(F('created_at').desc(nulls_last=True), '-pk')
 
     def get_permissions(self):
-        if self.action == 'create':
-            return [IsEngineerOrGov()]
-        return [permissions.IsAuthenticated()]
+        if self.action in ('update', 'partial_update', 'destroy'):
+            return [IsGovEmployee()]
+        return [IsEngineerOrGov()]
 
     def perform_create(self, serializer):
         serializer.save(initiated_by=self.request.user)
@@ -120,12 +134,18 @@ class SecurityHazardViewSet(ModelViewSet):
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ['hazard_type', 'is_cleared']
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if IsFieldTeam().has_permission(self.request, self):
+            return qs.filter(reported_by=self.request.user)
+        return qs
+
     def get_permissions(self):
         if self.action == 'create':
             return [IsFieldTeam()]
-        if self.action == 'clear':
+        if self.action in ('clear', 'update', 'partial_update', 'destroy'):
             return [IsGovEmployee()]
-        return [permissions.IsAuthenticated()]
+        return [(IsFieldTeam | IsEngineerOrGov)()]
 
     def perform_create(self, serializer):
         hazard = serializer.save(reported_by=self.request.user)
@@ -151,6 +171,8 @@ class SecurityHazardViewSet(ModelViewSet):
 
 
 class SmartNotificationListView(generics.ListAPIView):
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ['is_read']
     serializer_class = SmartNotificationSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -161,6 +183,7 @@ class SmartNotificationListView(generics.ListAPIView):
 
 
 class SmartNotificationMarkReadView(generics.UpdateAPIView):
+    http_method_names = ['patch', 'options']
     queryset = SmartNotification.objects.all()
     serializer_class = SmartNotificationSerializer
     permission_classes = [permissions.IsAuthenticated]

@@ -1,28 +1,33 @@
-from rest_framework.permissions import BasePermission
+from apps.geoassets.permissions import RolePermission
 
 
-class IsFieldTeam(BasePermission):
-    def has_permission(self, request, view):
-        return (
-            request.user.is_authenticated
-            and request.user.role
-            and request.user.role.role_name == 'field_team'
-        )
+class IsFieldTeam(RolePermission):
+    allowed_roles = ('field_team',)
 
 
-class IsEngineerOrGov(BasePermission):
-    def has_permission(self, request, view):
-        return (
-            request.user.is_authenticated
-            and request.user.role
-            and request.user.role.role_name in ('engineer', 'gov_employee')
-        )
+class IsEngineerOrGov(RolePermission):
+    allowed_roles = ('engineer', 'gov_employee', 'admin')
 
 
-class IsGovEmployee(BasePermission):
-    def has_permission(self, request, view):
-        return (
-            request.user.is_authenticated
-            and request.user.role
-            and request.user.role.role_name == 'gov_employee'
-        )
+class IsGovEmployee(RolePermission):
+    allowed_roles = ('gov_employee', 'admin')
+
+
+class CanReviewAssessment(RolePermission):
+    allowed_roles = ('engineer', 'gov_employee')
+
+
+class CanApproveAssessment(CanReviewAssessment):
+    pass
+
+
+class CanRequestRevision(CanReviewAssessment):
+    pass
+
+
+class CanSendToField(CanReviewAssessment):
+    pass
+
+
+class CanExportAssessment(CanReviewAssessment):
+    pass
