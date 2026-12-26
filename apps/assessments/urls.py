@@ -2,6 +2,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .reviews import AssessmentViewSet, Dashboard
 from .reports import EmployeeReports, FieldTeamReports
+from .material_prices import MaterialPrices
 from .views import (
     AuditLogListView,
     FieldTaskViewSet,
@@ -12,6 +13,7 @@ from .views import (
 )
 
 router = DefaultRouter()
+router.register('material-prices', MaterialPrices, basename='material-prices')
 router.register('employee-reports', EmployeeReports, basename='employee-reports')
 router.register('field-team-reports', FieldTeamReports, basename='field-team-reports')
 router.register('damage-assessments', AssessmentViewSet, basename='assessment')

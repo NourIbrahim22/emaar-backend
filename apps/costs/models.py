@@ -8,6 +8,11 @@ class MaterialPrice(UUIDModel):
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     snapshot_timestamp = models.DateTimeField(auto_now_add=True)
     engineering_coefficient = models.DecimalField(max_digits=6, decimal_places=3, default=1.0)
+    unit = models.CharField(max_length=30, blank=True)
+    stock = models.DecimalField(max_digits=14, decimal_places=3, default=0)
+    source = models.CharField(max_length=255, blank=True)
+    effective_date = models.DateField(null=True, blank=True)
+    previous_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
 
 
 class ExpertRule(UUIDModel):

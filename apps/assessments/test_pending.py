@@ -11,7 +11,7 @@ class PendingAssessmentTests(APITestCase):
 
     def setUp(self):
         self.engineer = User.objects.create(
-            username='reviewer', role=Role.objects.create(role_name='engineer'))
+            username='reviewer', role=Role.objects.get(role_name='engineer'))
         self.client.force_authenticate(self.engineer)
         self.region = AdminBoundary.objects.create(p_code='SY02', governorate_district='Aleppo')
         self.url = self.root + 'pending/'
@@ -58,7 +58,7 @@ class PendingAssessmentTests(APITestCase):
         self.assertEqual(self.client.get(self.url+'count/').json(), {'count': 1})
 
     def test_permissions(self):
-        self.engineer.role = Role.objects.create(role_name='field_team')
+        self.engineer.role = Role.objects.get(role_name='field_team')
         self.engineer.save()
         for url in (self.url, self.url+'count/'):
             self.assertEqual(self.client.get(url).status_code, 403)

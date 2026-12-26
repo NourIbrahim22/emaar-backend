@@ -3,7 +3,7 @@ from django.db import transaction
 from rest_framework.response import Response
 from rest_framework.parsers import FormParser, MultiPartParser
 from apps.assessments.utils import log_action
-from .osm_service import import_osm_buildings, import_osm_roads
+from .osm_service import get_bbox_from_admin_boundary, import_osm_buildings, import_osm_roads
 from rest_framework import generics, filters
 from django_filters.rest_framework import DjangoFilterBackend
 
@@ -85,7 +85,8 @@ class OSMLogScope:
     permission_classes = [CanReadGeoassets]
 
     def get_queryset(self):
-        logs = OSMImportLog.objects.select_related('p_code').order_by('-import_timestamp', '-pk')
+        logs = (OSMImportLog.objects.select_related('p_code').defer('p_code__geom')
+                .order_by('-import_timestamp', '-pk'))
         user = self.request.user
         if user.role.role_name in ('admin', 'gov_employee'):
             return logs
@@ -122,12 +123,16 @@ class OSMFetchView(generics.CreateAPIView):
     def create(self, request, *args, **kwargs):
         data = self.get_serializer(data=request.data)
         data.is_valid(raise_exception=True)
-        log = OSMImportLog.objects.create(analyst_user=request.user, status='running', **data.validated_data)
+        params = data.validated_data
+        if params.get('bbox') is None:
+            params['bbox'] = list(get_bbox_from_admin_boundary(params['p_code']))
+        log = OSMImportLog.objects.create(analyst_user=request.user, status='running', **params)
         importer = import_osm_buildings if log.imported_layer == 'buildings' else import_osm_roads
         try:
             result = importer(log.bbox, log.p_code, request.user, log=log)
-        except requests.RequestException as exc:
-            detail = ('انتهت مهلة الاتصال بخدمة Overpass.' if isinstance(exc, requests.Timeout)
-                      else 'تعذّر جلب بيانات OpenStreetMap من خدمة Overpass. حاول مجدداً.')
-            return Response({'id': log.pk, 'status': 'failed', 'detail': detail}, status=502)
+        except requests.RequestException:
+            return Response({
+                'id': str(log.pk), 'status': 'failed', 'features_added_count': 0,
+                'detail': 'خدمة Overpass مزدحمة حالياً. حاول مرة أخرى أو اختر منطقة أصغر.',
+            }, status=502)
         return Response({**OSMImportLogSerializer(log).data, **result}, status=201)

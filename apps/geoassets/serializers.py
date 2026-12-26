@@ -65,7 +65,17 @@ class RoadSegmentSerializer(GeoFeatureModelSerializer):
 
 
 class OSMImportLogSerializer(serializers.ModelSerializer):
+    p_code = serializers.UUIDField(source='p_code_id', read_only=True, allow_null=True)
+    status = serializers.CharField(read_only=True)
+    import_timestamp = serializers.DateTimeField(read_only=True)
+    features_added_count = serializers.IntegerField(read_only=True, default=0)
     p_code_name = serializers.CharField(source='p_code.governorate_district', read_only=True, default=None)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if data['features_added_count'] is None:
+            data['features_added_count'] = 0
+        return data
 
     class Meta:
         model = OSMImportLog
@@ -95,8 +105,15 @@ class OSMRequest(serializers.Serializer):
     bbox = Coordinates(required=False)
 
 
+class FetchCoordinates(Coordinates):
+    def to_internal_value(self, data):
+        if data == [] or (isinstance(data, str) and not data.strip()):
+            return None
+        return super().to_internal_value(data)
+
+
 class OSMFetchRequest(OSMRequest):
     imported_layer = None
     layer = serializers.ChoiceField(choices=OSMImportLog.LAYERS, source='imported_layer',
         error_messages={'invalid_choice': 'اختر المباني أو الطرق.'})
-    bbox = Coordinates()
+    bbox = FetchCoordinates(required=False, allow_null=True)

@@ -14,7 +14,7 @@ class IntegrationTests(APITestCase):
         for role in ('engineer', 'field_team', 'gov_employee', 'donor'):
             setattr(self, role, User.objects.create_user(
                 username=role, email=f'{role}@example.org', password='Test-Only_1982',
-                role=Role.objects.create(role_name=role)))
+                role=Role.objects.get(role_name=role)))
         region = AdminBoundary.objects.create(p_code='SY01', governorate_district='Test')
         self.asset = SpatialAsset.objects.create(p_code=region, area_sqm=5, damage_level='major',
                                                  geometry=Polygon.from_bbox((36, 34, 37, 35)))
@@ -33,7 +33,7 @@ class IntegrationTests(APITestCase):
         self.assertEqual(self.client.post(base+'refresh/', body).status_code, 200)
         self.assertEqual(self.client.post(base+'logout/', body).status_code, 200)
         self.assertEqual(self.client.post(base+'refresh/', body).status_code, 401)
-        token = self.client.post(base+'password-reset/', {'email': self.engineer.email}).data['token']
+        token = self.client.post(base+'password-reset/', {'email': self.engineer.email}).data['reset_token']
         body = {'token': token, 'new_password': 'RenewedTest_783!'}
         for expected in (200, 400):
             self.assertEqual(self.client.post(base+'password-reset/confirm/', body).status_code, expected)

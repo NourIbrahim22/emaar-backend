@@ -14,7 +14,7 @@ class DashboardTests(APITestCase):
     def setUpTestData(cls):
         for role in ('engineer', 'gov_employee', 'field_team', 'donor', 'admin'):
             setattr(cls, role, User.objects.create(
-                username=role, email=role+'@example.org', role=Role.objects.create(role_name=role)))
+                username=role, email=role+'@example.org', role=Role.objects.get(role_name=role)))
 
     def dashboard(self, user):
         self.client.force_authenticate(user)

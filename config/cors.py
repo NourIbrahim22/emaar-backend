@@ -16,6 +16,9 @@ class LocalFrontend:
         response = HttpResponse(status=204) if request.method == 'OPTIONS' else self.get_response(request)
         response['Access-Control-Allow-Origin'] = origin
         response['Access-Control-Allow-Headers'] = 'Authorization, Content-Type'
+        if request.path == '/api/accounts/register/':
+            response['Access-Control-Allow-Headers'] += ', X-CSRFToken'
+            response['Access-Control-Allow-Credentials'] = 'true'
         response['Access-Control-Allow-Methods'] = 'GET, POST, PATCH, PUT, DELETE, OPTIONS'
         patch_vary_headers(response, ('Origin',))
         return response

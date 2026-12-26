@@ -22,7 +22,7 @@ class SatelliteUploadTests(APITestCase):
         self.enterContext(override_settings(MEDIA_ROOT=media.name))
         self.engineer = User.objects.create(
             username='uploader', email='uploader@example.org',
-            role=Role.objects.create(role_name='engineer'),
+            role=Role.objects.get(role_name='engineer'),
         )
         self.client.force_authenticate(self.engineer)
 
@@ -55,7 +55,7 @@ class SatelliteUploadTests(APITestCase):
     def test_invalid_uploads_and_non_engineer(self):
         self.assertEqual(self.upload(b'not an image').status_code, 400)
         self.assertEqual(self.client.post(self.url, {}, format='json').status_code, 415)
-        self.engineer.role = Role.objects.create(role_name='donor')
+        self.engineer.role = Role.objects.get(role_name='donor')
         self.engineer.save(update_fields=['role'])
         self.assertEqual(self.upload(self.png).status_code, 403)
         self.assertFalse(SatelliteImageUpload.objects.exists())

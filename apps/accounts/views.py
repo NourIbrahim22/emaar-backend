@@ -1,9 +1,14 @@
+import logging
+from smtplib import SMTPException
+from urllib.parse import urlencode
+from uuid import UUID
+
 from rest_framework import generics, permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.contrib.auth import get_user_model
 
-from .serializers import UserSerializer, RegisterSerializer, RoleSerializer
+from .serializers import LoginSerializer, UserSerializer, RegisterSerializer, RoleSerializer
 from .models import Role
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -12,10 +17,17 @@ from django.core.exceptions import ValidationError as PasswordError
 from django.db import transaction
 from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken, TokenError
+from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
 from .permissions import IsAdminOrGov
+from apps.assessments.utils import log_action
 
 User = get_user_model()
+
+
+class CustomTokenObtainPairView(TokenObtainPairView):
+    serializer_class = LoginSerializer
+    permission_classes = [permissions.AllowAny]
 
 
 class RegisterView(generics.CreateAPIView):
@@ -71,35 +83,55 @@ class PasswordReset(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
-        email = serializers.EmailField().run_validation(request.data.get('email'))
-        result = {'ok': True}
+        try:
+            email = serializers.EmailField(max_length=254).run_validation(request.data.get('email'))
+        except serializers.ValidationError:
+            return Response({'detail': 'أدخل عنوان بريد إلكتروني صالحاً.'}, status=400)
+        result = {'detail': 'إذا كان البريد مسجلاً، ستصلك رسالة لإعادة التعيين'}
         users = list(User.objects.filter(email__iexact=email, is_active=True)[:2])
-        if len(users) == 1:
+        if len(users) == 1 and users[0].has_usable_password():
             user = users[0]
+            log_action(user, 'password_reset_requested')
             token = f'{user.pk}:{default_token_generator.make_token(user)}'
             if settings.DEBUG:
-                result['token'] = token
-            elif getattr(settings, 'PASSWORD_RESET_EMAIL_ENABLED', False):
-                user.email_user('Password reset', token)
-        return Response(result)
+                result['reset_token'] = token
+            elif settings.PASSWORD_RESET_EMAIL_ENABLED:
+                body = f'رمز استعادة كلمة المرور في إعمار\n{token}'
+                if settings.PASSWORD_RESET_FRONTEND_URL:
+                    link = settings.PASSWORD_RESET_FRONTEND_URL + '#' + urlencode({'token': token})
+                    body += f'\n\nلتعيين كلمة مرور جديدة، افتح الرابط التالي\n{link}'
+                try:
+                    user.email_user('استعادة كلمة المرور في إعمار', body)
+                except (SMTPException, OSError):
+                    logging.getLogger(__name__).error('Password reset email delivery failed')
+        return Response(result, headers={'Cache-Control': 'no-store'})
 
 
 class ConfirmReset(PasswordReset):
     @transaction.atomic
     def post(self, request):
-        token = serializers.CharField().run_validation(request.data.get('token'))
-        uid, _, code = token.partition(':')
-        pk = serializers.UUIDField().run_validation(uid)
+        invalid = {'detail': 'رمز الاستعادة غير صالح أو انتهت صلاحيته.'}
+        token = request.data.get('token')
+        if not isinstance(token, str) or len(token) > 256:
+            return Response(invalid, status=400)
+        uid, _, code = token.strip().partition(':')
+        try:
+            pk = UUID(uid)
+        except ValueError:
+            return Response(invalid, status=400)
         user = User.objects.select_for_update().filter(pk=pk, is_active=True).first()
-        if not user or not default_token_generator.check_token(user, code):
-            raise serializers.ValidationError('Invalid reset token.')
-        password = serializers.CharField(trim_whitespace=False).run_validation(request.data.get('new_password'))
+        if not user or not user.has_usable_password() or not default_token_generator.check_token(user, code):
+            return Response(invalid, status=400)
+        password = request.data.get('new_password')
+        if not isinstance(password, str) or len(password) < 8:
+            return Response({'detail': 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.'}, status=400)
         try:
             validate_password(password, user)
-        except PasswordError as exc:
-            raise serializers.ValidationError({'new_password': exc.messages})
+        except PasswordError:
+            return Response({'detail': 'اختر كلمة مرور أقوى، غير شائعة ولا تشبه بيانات حسابك، وتحتوي على غير الأرقام.'}, status=400)
         user.set_password(password)
         user.save(update_fields=['password'])
         for outstanding in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=outstanding)
-        return Response({'ok': True})
+        log_action(user, 'password_reset_completed')
+        return Response({'detail': 'تم تغيير كلمة المرور بنجاح'})
