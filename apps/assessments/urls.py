@@ -1,5 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
+from .smart_assistant import SmartAssistant
 from .reviews import AssessmentViewSet, Dashboard
 from .reports import EmployeeReports, FieldTeamReports
 from .region_reports import RegionReports
@@ -24,6 +25,7 @@ router.register('processing-jobs', ProcessingJobViewSet, basename='processing-jo
 router.register('hazards', SecurityHazardViewSet, basename='hazards')
 
 urlpatterns = [
+    path('smart-assistant/', SmartAssistant.as_view(), name='smart-assistant'),
     path('dashboard/', Dashboard.as_view()),
     path('audit-logs/', AuditLogListView.as_view(), name='audit-logs'),
     path('notifications/', SmartNotificationListView.as_view(), name='notifications'),
