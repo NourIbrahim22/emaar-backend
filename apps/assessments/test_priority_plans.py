@@ -35,6 +35,7 @@ class PriorityPlanTests(APITestCase):
         self.assertEqual(res.status_code, 201, res.data)
         self.assertEqual(self.client.post(self.approve, self.plan, format='json').status_code, 200)
         project = ReconstructionProject.objects.get()
+        self.assertIsNone(project.allocated_budget)
         self.assertEqual(str(project.pk), res.json()['project_id'])
         self.assertEqual(project.scenario.created_by, self.gov_employee)
         self.assertEqual(project.scenario.tested_weights, self.plan['weights'])

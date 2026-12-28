@@ -14,7 +14,6 @@ from rest_framework_gis.serializers import GeoFeatureModelSerializer
 
 from apps.accounts.models import User
 from apps.costs.models import ReconstructionProject
-from apps.costs.services import estimate_cost
 from apps.geoassets.models import SpatialAsset
 from apps.geoassets.permissions import CanReadGeoassets
 from .models import FieldTask, ProcessingJob, SecurityHazard
@@ -129,10 +128,6 @@ class AssessmentViewSet(viewsets.ReadOnlyModelViewSet):
     def pending_count(self, request):
         return Response({'count': self._pending_assets().count()})
 
-    @action(detail=True, methods=['get'], permission_classes=[CanReviewAssessment])
-    def cost(self, request, pk=None):
-        return Response(estimate_cost(self.get_object()))
-
     @action(detail=False, methods=['get'], url_path='field-team', permission_classes=[CanSendToField])
     def field_team(self, request):
         users = User.objects.filter(is_active=True, role__role_name='field_team')
@@ -178,10 +173,7 @@ class AssessmentViewSet(viewsets.ReadOnlyModelViewSet):
         elif status == 'revision_requested':
             notify(event, f'طلب تعديل التقييم {asset.pk}', GOV)
         log_action(request.user, event)
-        result = Assessment(asset).data
-        if status == 'approved':
-            result['estimated_cost'] = estimate_cost(asset)
-        return Response(result)
+        return Response(Assessment(asset).data)
 
     @action(detail=True, methods=['post'], permission_classes=[CanApproveAssessment])
     def approve(self, request, pk=None):

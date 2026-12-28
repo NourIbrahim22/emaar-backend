@@ -1,12 +1,9 @@
 from decimal import Decimal
-from uuid import uuid4
 
 from django.contrib.gis.geos import Polygon
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import User, Role
-from apps.costs.models import MaterialPrice
-from apps.costs.services import estimate_cost
 from apps.geoassets.models import SpatialAsset, AdminBoundary
 from .models import AuditLog, FieldTask, ProcessingJob
 
@@ -34,27 +31,10 @@ class AnalysisTests(APITestCase):
         self.assertEqual(self.client.get(self.root).json(), [])
         self.assertEqual(self.client.get(self.root+'export/?format=geojson').json()['features'], [])
         self.assertEqual(len(self.client.get(self.root+'export/?format=csv').content.splitlines()), 1)
-        self.assertEqual(self.client.get(self.root+str(uuid4())+'/cost/').status_code, 404)
-        self.asset()
-        self.assertEqual(self.client.get(self.url+'cost/').json(),
-                         {'items': [], 'total_cost': 0, 'confidence': 'low'})
 
-    def test_estimate(self):
+    def test_no_separate_estimate_route(self):
         self.asset()
-        MaterialPrice.objects.create(material_name='حديد', unit_price=500)
-        MaterialPrice.objects.create(material_name='حديد', unit_price=2, engineering_coefficient=3)
-        for level, expected in [('intact', 0), ('minor', 90), ('major', 270), ('destroyed', 510)]:
-            self.item.damage_level = level
-            result = estimate_cost(self.item)
-            self.assertEqual(result['total_cost'], expected)
-            self.assertEqual(len(result['items']), 1)
-        for name in ('رمل', 'حصى'):
-            MaterialPrice.objects.create(material_name=name, unit_price=1)
-        self.assertEqual(estimate_cost(self.item)['confidence'], 'medium')
-        for name in ('طوب', 'عمالة', 'أسمنت'):
-            MaterialPrice.objects.create(material_name=name, unit_price=1)
-        self.assertEqual(estimate_cost(self.item)['confidence'], 'high')
-        self.assertEqual(estimate_cost(self.item)['total_cost'], 935)
+        self.assertEqual(self.client.get(self.url + 'cost/').status_code, 404)
 
     def test_flow(self):
         self.asset()
@@ -71,10 +51,8 @@ class AnalysisTests(APITestCase):
         self.item.save()
         job.status = 'completed'
         job.save()
-        MaterialPrice.objects.create(material_name='أسمنت', unit_price=10)
         data = self.client.post(self.url+'approve/').json()
-        self.assertEqual(data['estimated_cost']['total_cost'], 450)
-        self.assertEqual(data['estimated_cost'], self.client.get(self.url+'cost/').json())
+        self.assertNotIn('estimated_cost', data)
         self.assertEqual(data['reviewed_by'], str(self.engineer.pk))
         self.assertTrue(data['reviewed_at'])
         self.assertEqual(data['probabilities']['major'], 0.9)
@@ -88,8 +66,7 @@ class AnalysisTests(APITestCase):
         self.assertEqual(self.client.post(self.url+'reopen/', {}).status_code, 400)
         for role in (self.donor, self.admin, self.field_team):
             self.client.force_authenticate(role)
-            self.assertEqual(self.client.get(self.url+'cost/').status_code, 403)
             self.assertEqual(self.client.post(self.url+'approve/').status_code, 403)
             self.assertEqual(self.client.get(self.root+'export/?format=csv').status_code, 403)
         self.client.force_authenticate(self.gov_employee)
-        self.assertEqual(self.client.get(self.url+'cost/').status_code, 200)
+        self.assertEqual(self.client.get(self.url).status_code, 200)

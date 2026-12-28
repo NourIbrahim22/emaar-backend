@@ -5,8 +5,12 @@ class IsFieldTeam(RolePermission):
     allowed_roles = ('field_team',)
 
 
-class CanSubmitPlan(RolePermission):
+class IsGovernmentEmployee(RolePermission):
     allowed_roles = ('gov_employee',)
+
+
+class CanSubmitPlan(IsGovernmentEmployee):
+    pass
 
 
 class IsEngineer(RolePermission):

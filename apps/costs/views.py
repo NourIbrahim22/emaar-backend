@@ -1,5 +1,4 @@
 from decimal import Decimal
-from types import SimpleNamespace
 
 from django.db import transaction
 from django.db.models import F
@@ -13,7 +12,6 @@ from apps.assessments.permissions import CanSubmitPlan, IsEngineer
 from apps.assessments.utils import log_action
 from apps.geoassets.models import AdminBoundary
 from .models import PlanningScenario, ReconstructionProject
-from .services import estimate_cost
 
 
 class ApprovalInput(serializers.Serializer):
@@ -60,25 +58,17 @@ class ApproveScenario(APIView):
             raise serializers.ValidationError({'detail': 'حالة الخطة لا تسمح بالاعتماد.'})
 
         # Lock only the selected region's assets, without loading their geometries.
-        assets = region.assets.select_for_update().values_list('damage_level', 'area_sqm')
-        areas = {}
-        for level, area in assets:
-            if not (level or '').strip():
-                raise serializers.ValidationError({'detail': 'بانتظار تحليل الأضرار.'})
-            areas[level] = areas.get(level, 0) + area
-        if not areas:
+        levels = region.assets.select_for_update().values_list('damage_level', flat=True)
+        if not levels:
             raise serializers.ValidationError({'detail': 'لا توجد أصول في المنطقة.'})
-        # Estimate by damage class to avoid one price query per building.
-        budget = sum(estimate_cost(SimpleNamespace(damage_level=level, area_sqm=area))['total_cost']
-                     for level, area in areas.items())
-        if budget >= 10 ** 12:
-            raise serializers.ValidationError({'detail': 'التقدير يتجاوز حد ميزانية المشروع.'})
+        if any(not (level or '').strip() for level in levels):
+            raise serializers.ValidationError({'detail': 'بانتظار تحليل الأضرار.'})
         scenario.tested_weights = data['weights']
         scenario.scenario_name = data.get('scenario_name', scenario.scenario_name)
         scenario.status = 'final_approved'
         scenario.save()
         project = ReconstructionProject.objects.create(
-            scenario=scenario, project_name=scenario.scenario_name, allocated_budget=budget,
+            scenario=scenario, project_name=scenario.scenario_name,
             p_code=region, assigned_engineer=engineer, status=scenario.status)
         log_action(request.user, 'plan_approved', scenario.pk)
         log_action(request.user, 'project_created', project.pk)

@@ -97,7 +97,8 @@ class EmployeeReports(viewsets.ViewSet):
             meta = info if isinstance(info, dict) else {}
             rows.append({
                 'id': project.pk, 'project_name': project.project_name,
-                'allocated_budget': str(project.allocated_budget), 'roi_score': project.roi_score,
+                'allocated_budget': str(project.allocated_budget) if project.allocated_budget is not None else None,
+                'roi_score': project.roi_score,
                 'p_code': project.region_id, 'p_code_name': names.get(project.region_id) or text_value(meta.get('region')),
                 'sector': project.sector, 'status': project.report_status, 'created_at': project.report_date,
                 'last_report_at': project.last_report_at, 'model_version': text_value(meta.get('model_version')),
@@ -107,7 +108,8 @@ class EmployeeReports(viewsets.ViewSet):
             })
         if summary:
             return Response({'region': names.get(str(region_id)), 'projects_count': len(rows),
-                             'total_budget': sum(p.allocated_budget for p in projects), 'projects': rows})
+                             'total_budget': sum(p.allocated_budget for p in projects if p.allocated_budget is not None),
+                             'projects': rows})
         return Response(rows)
 
     def list(self, request):

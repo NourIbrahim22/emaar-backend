@@ -29,6 +29,15 @@ class AuditLog(UUIDModel):
     timestamp = models.DateTimeField(auto_now_add=True)
 
 
+class RegionDamageReport(UUIDModel):
+    sender = models.ForeignKey('accounts.User', related_name='sent_damage_reports', on_delete=models.PROTECT)
+    recipient = models.ForeignKey('accounts.User', related_name='received_damage_reports', on_delete=models.PROTECT)
+    region = models.ForeignKey('geoassets.AdminBoundary', on_delete=models.PROTECT)
+    results = models.JSONField()
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class SmartNotification(UUIDModel):
     related_region = models.ForeignKey('geoassets.AdminBoundary', null=True, blank=True,
                                        on_delete=models.SET_NULL)

@@ -36,7 +36,7 @@ class ReconstructionProject(UUIDModel):
     status = models.CharField(max_length=30, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, null=True)
     project_name = models.CharField(max_length=300)
-    allocated_budget = models.DecimalField(max_digits=14, decimal_places=2)
+    allocated_budget = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     roi_score = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     ai_priority_rationale = models.JSONField(null=True, blank=True)
     scenario = models.ForeignKey(PlanningScenario, null=True, on_delete=models.SET_NULL)
