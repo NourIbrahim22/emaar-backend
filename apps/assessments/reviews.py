@@ -167,7 +167,7 @@ class AssessmentViewSet(viewsets.ReadOnlyModelViewSet):
         asset.reviewed_at, asset.reviewed_by = timezone.now(), request.user
         asset.save()
         if status == 'field_verification':
-            FieldTask.objects.create(asset=asset, assigned_user=data.get('assigned_user'),
+            FieldTask.objects.create(asset=asset, created_by=request.user, assigned_user=data.get('assigned_user'),
                                      security_warning=data.get('reason', data.get('security_warning', '')))
             log_action(request.user, 'field_task_created')
         elif status == 'revision_requested':

@@ -1,4 +1,10 @@
+from django.db.models import Q
 from apps.geoassets.permissions import RolePermission
+
+
+def field_task_scope(user):
+    return (Q(created_by=user) | Q(assigned_user=user)
+            | Q(created_by__isnull=True, asset__reviewed_by=user))
 
 
 class IsFieldTeam(RolePermission):

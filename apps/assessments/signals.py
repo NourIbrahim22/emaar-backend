@@ -48,8 +48,16 @@ def status_changed(sender, instance, created, raw, update_fields, **kwargs):
         recipients = Q(pk=instance.assigned_user_id) if instance.assigned_user_id else Q(role__role_name='field_team')
         if created:
             notify('field_task_assigned', f'تم تعيين مهمة ميدانية جديدة لك: {instance.pk}', recipients)
+        elif instance.status == 'pending' and update_fields and 'rejected_reports' in update_fields:
+            notify('field_recheck_requested', f'طلب المهندس إعادة التحقق للمهمة {instance.pk} · {instance.recheck_reason}',
+                   Q(pk=instance.assigned_user_id))
         else:
             notify('field_task_updated', f'تحديث المهمة {instance.pk}: {instance.status}', recipients)
+            if instance.status == 'completed':
+                owner = instance.created_by_id or instance.asset.reviewed_by_id
+                if owner:
+                    notify('field_task_completed', f'تقرير التحقق الميداني جاهز للأصل {instance.asset_id}',
+                           Q(pk=owner))
 
 
 # TODO(costs): replace the BOQ estimate once actual expense data is available.

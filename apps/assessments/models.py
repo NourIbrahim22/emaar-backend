@@ -30,6 +30,8 @@ class AuditLog(UUIDModel):
 
 
 class RegionDamageReport(UUIDModel):
+    field_task = models.OneToOneField('FieldTask', null=True, blank=True, on_delete=models.PROTECT,
+                                       related_name='approved_report')
     sender = models.ForeignKey('accounts.User', related_name='sent_damage_reports', on_delete=models.PROTECT)
     recipient = models.ForeignKey('accounts.User', related_name='received_damage_reports', on_delete=models.PROTECT)
     region = models.ForeignKey('geoassets.AdminBoundary', on_delete=models.PROTECT)
@@ -56,6 +58,16 @@ class SecurityHazard(UUIDModel):
 
 
 class FieldTask(UUIDModel):
+    rejected_reports = models.JSONField(default=list, editable=False)
+
+    @property
+    def recheck_reason(self):
+        if self.status != 'completed' and self.rejected_reports:
+            return self.rejected_reports[-1]['reason']
+        return ''
+
+    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True,
+                                   related_name='created_field_tasks', editable=False)
     completed_at = models.DateTimeField(null=True, editable=False)
 
     def save(self, *args, **kwargs):

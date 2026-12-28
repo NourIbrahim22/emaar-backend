@@ -47,6 +47,15 @@ class SpatialAssetListView(generics.ListAPIView):
     filterset_fields = ['damage_level', 'p_code', 'verified']
     search_fields = ['id', 'p_code__governorate_district']
 
+    def list(self, request, *args, **kwargs):
+        if request.query_params.get('fields') == 'options':
+            # The analysis selector needs neither building nor boundary geometries.
+            assets = self.filter_queryset(self.get_queryset())
+            return Response(list(assets.order_by('p_code_id', 'id').values(
+                'id', 'p_code', 'area_sqm', 'p_code__governorate_district',
+            )))
+        return super().list(request, *args, **kwargs)
+
 
 class SpatialAssetDetailView(generics.RetrieveAPIView):
     queryset = SpatialAsset.objects.select_related('p_code').all()

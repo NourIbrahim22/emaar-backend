@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.files.storage import default_storage
-from django.db.models import Case, CharField, Count, F, Max, OuterRef, Q, Subquery, Value, When
+from django.db.models import Case, CharField, Count, Exists, F, Max, OuterRef, Q, Subquery, Value, When
 from django.db.models.fields.json import KT
 from django.db.models.functions import Coalesce
 from rest_framework import serializers, viewsets
@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from apps.costs.models import ReconstructionProject
 from apps.geoassets.models import AdminBoundary
 from .models import FieldTask, SecurityHazard
-from .permissions import IsFieldTeam, IsGovEmployee
+from .permissions import IsEngineer, IsFieldTeam, IsGovEmployee, field_task_scope
 
 
 PROJECT_STATES = ('pending_analysis', 'final_approved', 'revision_approved', 'revision_rejected')
@@ -128,7 +128,7 @@ class FieldFilters(serializers.Serializer):
 
 
 class FieldTeamReports(viewsets.ViewSet):
-    permission_classes = [IsFieldTeam | IsGovEmployee]
+    permission_classes = [IsEngineer | IsFieldTeam | IsGovEmployee]
 
     def scoped_data(self, request):
         filters = FieldFilters(data=request.query_params)
@@ -136,6 +136,9 @@ class FieldTeamReports(viewsets.ViewSet):
         params = filters.validated_data
         tasks = FieldTask.objects.all()
         hazards = SecurityHazard.objects.all()
+        if IsEngineer().has_permission(request, self):
+            tasks = tasks.filter(field_task_scope(request.user))
+
         if IsFieldTeam().has_permission(request, self):
             tasks = tasks.filter(assigned_user=request.user)
             hazards = hazards.filter(reported_by=request.user)
@@ -143,8 +146,7 @@ class FieldTeamReports(viewsets.ViewSet):
             tasks = tasks.filter(assigned_user_id=params['assigned_user'])
         if 'p_code' in params:
             tasks = tasks.filter(asset__p_code_id=params['p_code'])
-        if 'status' in params:
-            tasks = tasks.filter(status=params['status'])
+        tasks = tasks.filter(status=params.get('status', 'completed'))
         if params.get('search'):
             term = params['search']
             tasks = tasks.filter(
@@ -153,6 +155,8 @@ class FieldTeamReports(viewsets.ViewSet):
                 | Q(asset__p_code__governorate_district__icontains=term)
                 | Q(field_notes__icontains=term) | Q(security_warning__icontains=term)
             )
+        if IsEngineer().has_permission(request, self):
+            hazards = hazards.filter(Exists(tasks.filter(asset__geometry__intersects=OuterRef('geometry'))))
         return tasks, hazards
 
     def list(self, request):
@@ -160,7 +164,8 @@ class FieldTeamReports(viewsets.ViewSet):
         # No hazard FK. Count visible points inside the asset footprint.
         inside = hazards.filter(geometry__intersects=OuterRef('asset__geometry')).order_by()
         counts = inside.annotate(group_key=Value(1)).values('group_key').annotate(n=Count('pk')).values('n')
-        rows = tasks.order_by(F('created_at').desc(nulls_last=True), 'pk').values(
+        rows = tasks.order_by(F('completed_at').desc(nulls_last=True), '-created_at', 'pk').values(
+            'approved_report__id',
             'id', 'assigned_user', 'security_warning', 'drone_image_path', 'status',
             'field_notes', 'observed_damage', 'created_at', 'completed_at', 'asset_id',
             assigned_user_name=F('assigned_user__username'), p_code=F('asset__p_code_id'),
@@ -169,6 +174,7 @@ class FieldTeamReports(viewsets.ViewSet):
             hazards_count=Coalesce(Subquery(counts), 0),
         )
         for row in rows:
+            row['asset'] = row['asset_id']
             row['drone_image_url'] = image_url(request, row['drone_image_path'])
         return Response(rows)
 

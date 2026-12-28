@@ -52,12 +52,14 @@ class FieldTaskSerializer(AssignmentMixin, serializers.ModelSerializer):
             'id', 'asset', 'asset_damage', 'asset_area',
             'assigned_user', 'assigned_user_name', 'assigned_user_role',
             'priority', 'created_at', 'due_date', 'observed_damage', 'field_notes',
-            'security_warning', 'drone_image_path', 'status', 'location', 'coordinates',
+            'security_warning', 'drone_image_path', 'status', 'location', 'coordinates', 'recheck_reason',
         )
         read_only_fields = ('id', 'asset', 'created_at')
 
     def validate(self, attrs):
         request = self.context.get('request')
+        if attrs.get('status') == 'completed' and getattr(self.context.get('view'), 'action', None) != 'complete':
+            raise serializers.ValidationError('استخدم إجراء إكمال المهمة لإرسال التقرير.')
         if request and getattr(request.user.role, 'role_name', None) == 'field_team':
             if attrs.keys() & {'assigned_user', 'priority', 'due_date', 'security_warning'}:
                 raise serializers.ValidationError('Only managers can change the assignment.')
@@ -68,6 +70,7 @@ class FieldTaskCreateSerializer(AssignmentMixin, serializers.ModelSerializer):
     class Meta:
         model = FieldTask
         fields = ('id', 'asset', 'assigned_user', 'security_warning', 'priority', 'due_date')
+        extra_kwargs = {'assigned_user': {'required': True, 'allow_null': False}}
 
 
 class ProcessingJobSerializer(serializers.ModelSerializer):

@@ -1,19 +1,25 @@
+from uuid import uuid4
+
+from django.core.files.storage import default_storage
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework import filters, generics, permissions, status
+from rest_framework.exceptions import ValidationError
+from rest_framework import filters, generics, permissions, serializers, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 
 from .models import (
     AuditLog,
     FieldTask,
     ProcessingJob,
+    RegionDamageReport,
     SecurityHazard,
     SmartNotification,
 )
-from .permissions import IsEngineerOrGov, IsFieldTeam, IsGovEmployee, CanSubmitPlan
+from .permissions import IsEngineer, IsEngineerOrGov, IsFieldTeam, IsGovEmployee, CanSubmitPlan, field_task_scope
 from .serializers import (
     AuditLogSerializer,
     AnalysisNoticeSerializer,
@@ -53,18 +59,34 @@ class FieldTaskViewSet(ModelViewSet):
 
     def get_queryset(self):
         qs = super().get_queryset()
+        if self.action in ('complete', 'reject_reverify'):
+            qs = qs.select_for_update(of=('self',))
         if IsFieldTeam().has_permission(self.request, self):
             return qs.filter(assigned_user=self.request.user)
+        if self.request.user.role.role_name == 'engineer':
+            return qs.filter(field_task_scope(self.request.user))
         return qs
 
     def get_permissions(self):
+        if self.action == 'reject_reverify':
+            return [IsEngineer()]
+        if self.action in ('my_tasks', 'complete'):
+            return [IsFieldTeam()]
         if self.action in ('create', 'destroy'):
             return [IsEngineerOrGov()]
         return [(IsFieldTeam | IsEngineerOrGov)()]
 
     @transaction.atomic
     def perform_create(self, serializer):
-        serializer.save()
+        task = serializer.save(created_by=self.request.user)
+        if task.assigned_user.role.role_name == 'field_team':
+            asset = task.asset
+            asset.status = 'field_verification'
+            asset.verified = False
+            asset.reviewed_by = self.request.user
+            asset.reviewed_at = timezone.now()
+            asset.save(update_fields=['status', 'verified', 'reviewed_by', 'reviewed_at'])
+            log_action(self.request.user, 'assessment_sent_to_field')
         log_action(self.request.user, 'field_task_created')
 
     @transaction.atomic
@@ -89,19 +111,68 @@ class FieldTaskViewSet(ModelViewSet):
         serializer = self.get_serializer(qs, many=True)
         return Response(serializer.data)
 
+    @action(detail=True, methods=['post'], url_path='reject-reverify')
+    @transaction.atomic
+    def reject_reverify(self, request, pk=None):
+        task = self.get_object()
+        reason = serializers.CharField(max_length=2000).run_validation(request.data.get('reason', ''))
+        if task.status != 'completed' or RegionDamageReport.objects.filter(field_task=task).exists():
+            return Response({'detail': 'يمكن إعادة التقارير المكتملة غير المعتمدة فقط.'}, status=409)
+        team = task.assigned_user
+        if not team or not team.is_active or getattr(team.role, 'role_name', None) != 'field_team':
+            raise ValidationError({'detail': 'لا يوجد فريق ميداني نشط معيّن لهذه المهمة.'})
+        task.rejected_reports.append({
+            'reason': reason, 'rejected_by': str(request.user.pk), 'rejected_at': timezone.now().isoformat(),
+            'assigned_user': str(team.pk), 'completed_at': task.completed_at.isoformat() if task.completed_at else None,
+            'field_notes': task.field_notes, 'observed_damage': task.observed_damage,
+            'drone_image_path': task.drone_image_path,
+        })
+        task.status = 'pending'
+        task.field_notes = task.observed_damage = task.drone_image_path = ''
+        task.save(update_fields=['status', 'rejected_reports', 'field_notes', 'observed_damage', 'drone_image_path'])
+        log_action(request.user, 'field_report_rejected', task.pk)
+        return Response(self.get_serializer(task).data)
+
     @action(detail=True, methods=['patch'], url_path='complete')
     @transaction.atomic
     def complete(self, request, pk=None):
         task = self.get_object()
+        if task.status == 'completed':
+            return Response({'detail': 'تم إرسال تقرير التحقق مسبقاً.'}, status=409)
+        if RegionDamageReport.objects.filter(field_task=task).exists():
+            return Response({'detail': 'تم اعتماد التقرير مسبقاً.'}, status=409)
         serializer = self.get_serializer(task, data={
             'status': 'completed',
-            'field_notes': request.data.get('field_notes', task.field_notes),
+            'field_notes': request.data.get('notes', request.data.get('field_notes', task.field_notes)),
             'observed_damage': request.data.get('observed_damage', task.observed_damage),
             'drone_image_path': request.data.get('drone_image_path', task.drone_image_path),
         }, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        log_action(request.user, 'field_task_completed')
+        photo = request.FILES.get('image')
+        stored = None
+        if photo is not None:
+            if request.data.get('drone_image_path', '').strip():
+                raise ValidationError({'detail': 'اختر ملفاً أو مساراً واحداً للصورة.'})
+            if photo.size > 10 * 1024 * 1024:
+                raise ValidationError({'detail': 'الحد الأقصى لحجم الصورة 10 ميغابايت.'})
+            header = photo.read(12)
+            photo.seek(0)
+            if header.startswith(b'\xff\xd8\xff'):
+                extension = 'jpg'
+            elif header.startswith(b'\x89PNG\r\n\x1a\n'):
+                extension = 'png'
+            elif header[:4] == b'RIFF' and header[8:] == b'WEBP':
+                extension = 'webp'
+            else:
+                raise ValidationError({'detail': 'اختر صورة JPG أو PNG أو WEBP.'})
+            stored = default_storage.save(f'field-verification/{uuid4().hex}.{extension}', photo)
+        try:
+            serializer.save(**({'drone_image_path': stored} if stored else {}))
+            log_action(request.user, 'field_task_completed')
+        except Exception:
+            if stored:
+                default_storage.delete(stored)
+            raise
         return Response(FieldTaskSerializer(task).data)
 
 
