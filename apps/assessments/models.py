@@ -30,6 +30,8 @@ class AuditLog(UUIDModel):
 
 
 class SmartNotification(UUIDModel):
+    related_region = models.ForeignKey('geoassets.AdminBoundary', null=True, blank=True,
+                                       on_delete=models.SET_NULL)
     recipient = models.ForeignKey('accounts.User', on_delete=models.CASCADE, related_name='notifications')
     notification_type = models.CharField(max_length=50)
     message_content = models.TextField()
@@ -45,6 +47,14 @@ class SecurityHazard(UUIDModel):
 
 
 class FieldTask(UUIDModel):
+    completed_at = models.DateTimeField(null=True, editable=False)
+
+    def save(self, *args, **kwargs):
+        fields = kwargs.get('update_fields')
+        if fields and 'status' in fields:
+            kwargs['update_fields'] = set(fields) | {'completed_at'}
+        return super().save(*args, **kwargs)
+
     asset = models.ForeignKey('geoassets.SpatialAsset', on_delete=models.CASCADE, related_name='tasks')
     assigned_user = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
     status = models.CharField(max_length=16, default='pending', choices=[

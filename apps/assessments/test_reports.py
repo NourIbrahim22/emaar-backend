@@ -56,7 +56,7 @@ class ReportTests(APITestCase):
         for user in (self.field_team, self.other):
             SecurityHazard.objects.create(reported_by=user, geometry=Point(36.5, 34.5),
                                           hazard_type='test', is_cleared=user == self.other)
-        self.assertEqual(len(self.client.get(self.tasks).json()), 2)
+        self.assertEqual(len(self.client.get(self.tasks).json()), 3)
         data = self.client.get(self.tasks, dict(assigned_user=self.field_team.pk,
                                p_code=self.region.pk, status='completed')).json()
         self.assertEqual(len(data), 1)
@@ -68,3 +68,28 @@ class ReportTests(APITestCase):
         self.assertEqual(self.client.get(self.tasks, {'assigned_user': self.other.pk}).json(), [])
         self.assertEqual(self.client.get(self.tasks).json()[0]['hazards_count'], 1)
         self.assertEqual(self.client.get(self.tasks+'summary/').json()['hazards_reported'], 1)
+
+    def test_project_states(self):
+        ReconstructionProject.objects.create(project_name='New', allocated_budget=1)
+        for state in ('pending_analysis', 'final_approved', 'revision_approved', 'revision_rejected'):
+            ReconstructionProject.objects.create(project_name=state, allocated_budget=1,
+                                                  ai_priority_rationale={'status': state})
+            rows = self.client.get(self.projects, {'status': state}).json()
+            self.assertEqual(len(rows), 2 if state == 'pending_analysis' else 1)
+            self.assertTrue(all(row['status'] == state for row in rows))
+
+    def test_notes_image_and_completion(self):
+        asset = SpatialAsset.objects.create(p_code=self.region, area_sqm=50,
+                                            geometry=Polygon.from_bbox((36, 34, 37, 35)))
+        task = FieldTask.objects.create(asset=asset, assigned_user=self.other,
+                                       status='in_progress', field_notes='inspection',
+                                       drone_image_path='media/photos/a b.jpg')
+        row, = self.client.get(self.tasks, {'status': 'in_progress', 'search': 'inspect'}).json()
+        self.assertIsNone(row['completed_at'])
+        self.assertEqual(row['drone_image_url'], 'http://testserver/media/photos/a%20b.jpg')
+        self.assertEqual(self.client.get(self.tasks, {'search': 'missing'}).json(), [])
+        task.status = 'completed'
+        task.save(update_fields=['status'])
+        self.assertIsNotNone(self.client.get(self.tasks).json()[0]['completed_at'])
+        self.client.force_authenticate(self.field_team)
+        self.assertEqual(self.client.get(self.tasks, {'search': 'inspect'}).json(), [])

@@ -1,5 +1,9 @@
 ﻿"""Read-only projections for the two report tabs."""
-from django.db.models import Count, F, Max, OuterRef, Q, Subquery, Value
+from urllib.parse import urlsplit
+
+from django.conf import settings
+from django.core.files.storage import default_storage
+from django.db.models import Case, CharField, Count, F, Max, OuterRef, Q, Subquery, Value, When
 from django.db.models.fields.json import KT
 from django.db.models.functions import Coalesce
 from rest_framework import serializers, viewsets
@@ -10,6 +14,25 @@ from apps.costs.models import ReconstructionProject
 from apps.geoassets.models import AdminBoundary
 from .models import FieldTask, SecurityHazard
 from .permissions import IsFieldTeam, IsGovEmployee
+
+
+PROJECT_STATES = ('pending_analysis', 'final_approved', 'revision_approved', 'revision_rejected')
+
+
+def image_url(request, path):
+    path = path.strip().replace('\\', '/')
+    if not path or path.startswith('//'):
+        return None
+    try:
+        parts = urlsplit(path)
+    except ValueError:
+        return None
+    if parts.scheme:
+        return path if parts.scheme in ('http', 'https') and parts.hostname else None
+    name = path.removeprefix(settings.MEDIA_URL).lstrip('/').removeprefix('media/')
+    if not name or '..' in name.split('/'):
+        return None
+    return request.build_absolute_uri(default_storage.url(name))
 
 
 def text_value(value):
@@ -31,26 +54,32 @@ class EmployeeReports(viewsets.ViewSet):
         filters = ProjectFilters(data=request.query_params)
         filters.is_valid(raise_exception=True)
         params = filters.validated_data
-        # These fields have no dedicated columns. Only use explicit metadata, never
-        # the scenario status, ROI or a guessed region based on the project name.
-        projects = ReconstructionProject.objects.annotate(
+        # Assigned plans have their own private engineer feed. Keep legacy metadata intact.
+        projects = ReconstructionProject.objects.filter(assigned_engineer__isnull=True).annotate(
             region_id=KT('ai_priority_rationale__p_code'),
             sector=KT('ai_priority_rationale__sector'),
-            status=KT('ai_priority_rationale__status'),
-            created_at=KT('ai_priority_rationale__created_at'),
+            stored_status=KT('ai_priority_rationale__status'),
+            report_date=KT('ai_priority_rationale__created_at'),
             last_report_at=Max('report__created_at'),
-        )
+        ).annotate(report_status=Case(
+            When(stored_status__in=PROJECT_STATES, then=F('stored_status')),
+            When(stored_status='approved', then=Value('final_approved')),
+            default=Value('pending_analysis'), output_field=CharField(),
+        ))
         region_id = params.get('p_code')
         if region_id:
             projects = projects.filter(region_id=str(region_id))
-        for key in ('sector', 'status'):
-            if key in params:
-                projects = projects.filter(**{key: params[key]})
+        if 'sector' in params:
+            projects = projects.filter(sector=params['sector'])
+        if 'status' in params:
+            # Retain exact filters on legacy metadata such as draft.
+            key = 'report_status' if params['status'] in PROJECT_STATES else 'stored_status'
+            projects = projects.filter(**{key: params['status']})
         if params.get('search'):
             term = params['search']
             projects = projects.filter(Q(project_name__icontains=term) | Q(sector__icontains=term)
                                        | Q(pk__icontains=term) | Q(ai_priority_rationale__region__icontains=term))
-        projects = list(projects.order_by(F('created_at').desc(nulls_last=True),
+        projects = list(projects.order_by(F('report_date').desc(nulls_last=True),
                                           F('last_report_at').desc(nulls_last=True), 'pk'))
         ids = {str(region_id)} if region_id else set()
         for project in projects:
@@ -70,7 +99,7 @@ class EmployeeReports(viewsets.ViewSet):
                 'id': project.pk, 'project_name': project.project_name,
                 'allocated_budget': str(project.allocated_budget), 'roi_score': project.roi_score,
                 'p_code': project.region_id, 'p_code_name': names.get(project.region_id) or text_value(meta.get('region')),
-                'sector': project.sector, 'status': project.status, 'created_at': project.created_at,
+                'sector': project.sector, 'status': project.report_status, 'created_at': project.report_date,
                 'last_report_at': project.last_report_at, 'model_version': text_value(meta.get('model_version')),
                 'damage_level': text_value(meta.get('damage_level')),
                 'confidence': meta.get('confidence') if isinstance(meta.get('confidence'), (int, float, str)) else None,
@@ -90,6 +119,7 @@ class EmployeeReports(viewsets.ViewSet):
 
 
 class FieldFilters(serializers.Serializer):
+    search = serializers.CharField(required=False, allow_blank=True)
     assigned_user = serializers.UUIDField(required=False)
     p_code = serializers.UUIDField(required=False)
     status = serializers.ChoiceField(choices=FieldTask._meta.get_field('status').choices, required=False)
@@ -102,7 +132,7 @@ class FieldTeamReports(viewsets.ViewSet):
         filters = FieldFilters(data=request.query_params)
         filters.is_valid(raise_exception=True)
         params = filters.validated_data
-        tasks = FieldTask.objects.filter(Q(status='completed') | ~Q(drone_image_path=''))
+        tasks = FieldTask.objects.all()
         hazards = SecurityHazard.objects.all()
         if IsFieldTeam().has_permission(request, self):
             tasks = tasks.filter(assigned_user=request.user)
@@ -113,6 +143,14 @@ class FieldTeamReports(viewsets.ViewSet):
             tasks = tasks.filter(asset__p_code_id=params['p_code'])
         if 'status' in params:
             tasks = tasks.filter(status=params['status'])
+        if params.get('search'):
+            term = params['search']
+            tasks = tasks.filter(
+                Q(pk__icontains=term) | Q(asset__pk__icontains=term)
+                | Q(assigned_user__username__icontains=term)
+                | Q(asset__p_code__governorate_district__icontains=term)
+                | Q(field_notes__icontains=term) | Q(security_warning__icontains=term)
+            )
         return tasks, hazards
 
     def list(self, request):
@@ -122,12 +160,14 @@ class FieldTeamReports(viewsets.ViewSet):
         counts = inside.annotate(group_key=Value(1)).values('group_key').annotate(n=Count('pk')).values('n')
         rows = tasks.order_by(F('created_at').desc(nulls_last=True), 'pk').values(
             'id', 'assigned_user', 'security_warning', 'drone_image_path', 'status',
-            'field_notes', 'observed_damage', 'created_at', 'asset_id',
+            'field_notes', 'observed_damage', 'created_at', 'completed_at', 'asset_id',
             assigned_user_name=F('assigned_user__username'), p_code=F('asset__p_code_id'),
             p_code_name=F('asset__p_code__governorate_district'), area_sqm=F('asset__area_sqm'),
             damage_level=F('asset__damage_level'), confidence=F('asset__confidence'),
             hazards_count=Coalesce(Subquery(counts), 0),
         )
+        for row in rows:
+            row['drone_image_url'] = image_url(request, row['drone_image_path'])
         return Response(rows)
 
     @action(detail=False)

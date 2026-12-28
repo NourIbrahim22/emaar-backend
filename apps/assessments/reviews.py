@@ -117,7 +117,8 @@ class AssessmentViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False, methods=['get'])
     def pending(self, request):
         # SpatialAsset has no creation timestamp. Use its last review or damage job.
-        assets = self._pending_assets().select_related('p_code').annotate(
+        # Avoid loading the same boundary polygon for every asset in the list.
+        assets = self._pending_assets().select_related('p_code').defer('geometry', 'p_code__geom').annotate(
             last_activity=Greatest('reviewed_at', Max(
                 'processingjob__created_at', filter=Q(processingjob__job_type='damage_detection')
             ))

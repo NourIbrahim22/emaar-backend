@@ -5,6 +5,14 @@ class IsFieldTeam(RolePermission):
     allowed_roles = ('field_team',)
 
 
+class CanSubmitPlan(RolePermission):
+    allowed_roles = ('gov_employee',)
+
+
+class IsEngineer(RolePermission):
+    allowed_roles = ('engineer',)
+
+
 class IsEngineerOrGov(RolePermission):
     allowed_roles = ('engineer', 'gov_employee', 'admin')
 

@@ -18,12 +18,15 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import path, include
+from apps.costs.views import ApproveScenario, EngineerPlans
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/accounts/', include('apps.accounts.urls')),
      path('api/geo/', include('apps.geoassets.urls')),
     path('api/assessments/', include('apps.assessments.urls')),
+    path('api/costs/planning-scenarios/<uuid:pk>/approve/', ApproveScenario.as_view()),
+    path('api/costs/engineer-plans/', EngineerPlans.as_view()),
 
 ]
 

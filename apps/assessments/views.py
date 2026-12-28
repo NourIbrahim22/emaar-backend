@@ -13,9 +13,10 @@ from .models import (
     SecurityHazard,
     SmartNotification,
 )
-from .permissions import IsEngineerOrGov, IsFieldTeam, IsGovEmployee
+from .permissions import IsEngineerOrGov, IsFieldTeam, IsGovEmployee, CanSubmitPlan
 from .serializers import (
     AuditLogSerializer,
+    AnalysisNoticeSerializer,
     FieldTaskCreateSerializer,
     FieldTaskSerializer,
     ProcessingJobSerializer,
@@ -170,16 +171,31 @@ class SecurityHazardViewSet(ModelViewSet):
         return Response({'status': 'cleared'})
 
 
-class SmartNotificationListView(generics.ListAPIView):
+class SmartNotificationListView(generics.ListCreateAPIView):
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ['is_read']
     serializer_class = SmartNotificationSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    def get_permissions(self):
+        if self.request.method == 'POST':
+            return [CanSubmitPlan()]
+        return super().get_permissions()
+
+    def get_serializer_class(self):
+        if self.request.method == 'POST':
+            return AnalysisNoticeSerializer
+        return super().get_serializer_class()
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        notice = serializer.save(is_read=False)
+        log_action(self.request.user, 'notification_sent', notice.pk)
+
     def get_queryset(self):
         return SmartNotification.objects.filter(
             recipient=self.request.user
-        ).order_by('-created_at')
+        ).select_related('related_region').order_by('-created_at')
 
 
 class SmartNotificationMarkReadView(generics.UpdateAPIView):

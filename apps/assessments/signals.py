@@ -1,6 +1,7 @@
 from django.db.models import F, Q, Sum
 from django.db.models.signals import pre_save, post_save
 from django.dispatch import receiver
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.costs.models import PlanningScenario, ProjectBOQ, ReconstructionProject
@@ -27,6 +28,8 @@ def remember_status(sender, instance, raw, update_fields, **kwargs):
     instance._previous_status = sender.objects.filter(pk=instance.pk).values_list(
         'status', flat=True
     ).first()
+    if sender is FieldTask and instance.status != instance._previous_status:
+        instance.completed_at = timezone.now() if instance.status == 'completed' else None
 
 
 @receiver(post_save, sender=ProcessingJob)

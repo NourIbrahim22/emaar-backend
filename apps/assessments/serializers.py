@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from rest_framework_gis.serializers import GeoFeatureModelSerializer
+from apps.accounts.models import User
 
 from .models import (
     AuditLog,
@@ -99,10 +100,22 @@ class SecurityHazardGeoSerializer(GeoFeatureModelSerializer):
 
 
 class SmartNotificationSerializer(serializers.ModelSerializer):
+    related_region_name = serializers.CharField(source='related_region.governorate_district',
+                                                read_only=True, default=None)
+
     class Meta:
         model = SmartNotification
         fields = (
             'id', 'recipient', 'notification_type',
-            'message_content', 'is_read', 'created_at',
+            'message_content', 'is_read', 'created_at', 'related_region', 'related_region_name',
         )
         read_only_fields = ('id', 'recipient', 'created_at')
+
+
+class AnalysisNoticeSerializer(SmartNotificationSerializer):
+    recipient = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(role__role_name='engineer', is_active=True))
+    notification_type = serializers.ChoiceField(choices=['analysis_needed'])
+
+    class Meta(SmartNotificationSerializer.Meta):
+        read_only_fields = ('id', 'is_read', 'created_at')

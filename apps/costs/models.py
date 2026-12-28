@@ -30,6 +30,11 @@ class PlanningScenario(UUIDModel):
 
 
 class ReconstructionProject(UUIDModel):
+    p_code = models.ForeignKey('geoassets.AdminBoundary', null=True, blank=True, on_delete=models.PROTECT)
+    assigned_engineer = models.ForeignKey('accounts.User', null=True, blank=True,
+                                         on_delete=models.PROTECT, related_name='priority_projects')
+    status = models.CharField(max_length=30, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
     project_name = models.CharField(max_length=300)
     allocated_budget = models.DecimalField(max_digits=14, decimal_places=2)
     roi_score = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
