@@ -76,6 +76,8 @@ def build_config(project, settings):
         vals = [float(x) for x in (w.get("values") or [])]
         if len(vals) != 6 or abs(sum(vals) - 100) > 0.01:
             raise SettingsError("الأوزان المباشرة يجب أن تكون 6 أرقام مجموعها 100")
+        if any(x < 0 for x in vals):
+            raise SettingsError("الأوزان لا يمكن أن تكون سالبة")
         gov_cfg = {"weights": vals}
     else:
         raise SettingsError(f"نوع الأوزان غير معروف: {mode}")

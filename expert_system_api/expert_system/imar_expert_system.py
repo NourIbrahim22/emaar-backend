@@ -731,6 +731,8 @@ def load_weights(config, gov, log):
         w = [float(x) for x in c["weights"]]
         if len(w) != 6 or abs(sum(w) - 100) > 0.01:
             raise ValueError("weights must be 6 numbers that sum to 100")
+        if any(x < 0 for x in w):
+            raise ValueError("weights cannot be negative")
         log.append(dict(gov=gov, source="direct", weights=w))
         return w, "أوزان أدخلها المخطط مباشرة"
     if "ahp_matrix" in c:
