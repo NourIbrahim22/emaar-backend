@@ -1,0 +1,18 @@
+asset_id,name,asset_type,governorate,district,setting,damage_level,engineer_damage_level,ai_confidence,floors,footprint_m2,construction,functional_status,is_heritage,plans_status,property_status,rubble_present,rubble_blocks_road_id,adjacent_to_road,structural_risk,climate_risk,image_resolution_m,image_age_months,verification_status,admin_approval_status,population_served,returnee_density,depopulated_no_return,vulnerable_group,functioning_alternative_nearby,depends_on_utility_id,access_status,access_road_id,leads_to_critical_facility,is_only_access,leads_to_residential,served_facility_type,travel_time_to_hospital,equipment_access,hazard_status,former_frontline_unsurveyed,security_risk_input,estimated_cost,boq_stage,price_age_months,material_availability,budget_overrun_pct
+A01,مشفى (أ),hospital,Aleppo,Aleppo East,urban,destroyed,,0.82,4,1200,concrete,,,,,yes,,yes,,,0.5,6,,approved,30000,,,,no,A03,cut,A02,,,,,,,none,,low,,preliminary,2,,
+A02,طريق رئيسي إلى مشفى (أ),main_road,Aleppo,Aleppo East,urban,major,,0.77,1,,concrete,,,,,,,,,,0.5,6,,approved,30000,,,,,,passable,,yes,yes,,hospital,,,none,,low,150000,preliminary,2,,
+A03,محطة تحويل كهرباء (ب),power_station,Aleppo,Aleppo East,urban,major,,0.70,1,600,concrete,,,,,,,,,,0.5,6,,approved,30000,,,,,,passable,,,,,,,,none,,low,,preliminary,2,,
+A04,فرن الحي (ج),bakery,Aleppo,Aleppo East,urban,destroyed,,0.90,1,400,concrete,,,,,yes,A02,,,,0.5,6,,approved,8000,,,,,,passable,,,,,,,,none,,low,,preliminary,2,,
+A05,مدرسة (د) سليمة ظاهرياً,school,Homs,Khaldiyeh,urban,intact,,0.85,4,900,concrete,,,,,,,,,,0.5,6,,approved,6000,,,,,,passable,,,,,,,,none,,low,,preliminary,2,,
+A06,مبنى سكني (هـ),housing,Homs,Khaldiyeh,urban,destroyed,,0.85,5,500,concrete,,,,documented,yes,,yes,,,0.5,6,,approved,60,high,,,,,passable,,,,,,,,none,,low,,preliminary,2,,
+A07,مركز صحي (و),health_center,Homs,Bab Sbaa,urban,major,,0.68,2,700,concrete,,,,,,,,,,0.5,6,,approved,15000,,,elderly,no,,passable,,,,,,45,,none,,low,,preliminary,2,,14
+A08,مدرسة (ز) على خط تماس سابق,school,Rural Damascus,Douma,rural,major,,0.52,2,900,concrete,,,,,,,,,,0.5,6,,approved,3000,,,children,,,difficult,,,,,,,,none,yes,low,,preliminary,2,,
+A09,محطة مياه (ح),water_station,Hama,Hama City,urban,minor,,0.88,1,300,concrete,,,,,,,,low,,0.5,6,,approved,12000,,,,,,passable,,,,,,,,none,,low,,preliminary,2,,
+A10,مجمع سكني (ط),housing,Hama,Hama City,urban,major,,0.74,4,800,concrete,,,,documented,,,,,,0.5,6,,approved,120,high,,,,,passable,,,,,,,,none,,low,,preliminary,2,,
+A11,بيت دمشقي تراثي (ي),housing,Damascus,Old City,urban,major,,0.80,2,250,stone,,yes,violations,disputed,,,,,,0.5,6,,approved,8,,,,,,passable,,,,,,,,none,,low,,preliminary,2,,
+A12,مدرسة (ك) لها بديل قريب,school,Damascus,Jobar,urban,destroyed,,0.91,3,1200,concrete,,,,,yes,,,,,0.5,6,,approved,2500,,,,yes,,passable,,,,,,,,none,,low,,preliminary,2,,
+A13,طريق فرعي سكني (ل),secondary_road,Rural Damascus,Douma,rural,major,,0.85,1,,concrete,,,,,,,,,,0.5,6,,approved,5000,,,,,,passable,,,,yes,,,limited,none,,low,60000,preliminary,2,,
+A14,مبنى سكني في منطقة مهجورة (م),housing,Rural Damascus,Harasta,rural,destroyed,,0.85,3,400,concrete,,,,documented,yes,,,,,0.5,6,,approved,40,,yes,,,,passable,,,,,,,,none,,low,,preliminary,2,,
+A15,مشفى (ن) بانتظار الاعتماد,hospital,Aleppo,Aleppo West,urban,major,,0.80,3,1500,concrete,,,,,,,,,,0.5,6,,pending,20000,,,,,,passable,,,,,,,,none,,low,,preliminary,2,,
+A16,أبنية حي (س) من صور Sentinel-2,housing,Rural Damascus,Harasta,rural,destroyed,major,0.85,3,3000,concrete,,,,documented,,,,,,10,18,,approved,2000,,,,,,passable,,,,,,,,none,,low,,preliminary,2,,
+A17,مشفى (ع) يعمل جزئياً,hospital,Hama,Hama North,urban,major,,0.90,3,1500,concrete,partial,,,,,,,,,0.5,6,,approved,25000,,,,,,passable,,,,,,,,none,,low,,preliminary,5,limited,

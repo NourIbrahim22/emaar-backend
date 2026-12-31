@@ -24,3 +24,8 @@ db.sqlite3-journal
 Thumbs.db
 
 .env
+
+# expert system API
+expert_system_api/.venv/
+expert_system_api/imar.db
+__pycache__/
