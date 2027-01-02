@@ -4,7 +4,7 @@ from django.dispatch import receiver
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.costs.models import PlanningScenario, ProjectBOQ, ReconstructionProject
+from apps.costs.models import ProjectBOQ, ReconstructionProject
 from .models import ProcessingJob, FieldTask, SmartNotification
 
 
@@ -20,7 +20,6 @@ GOV = Q(role__role_name='gov_employee')
 
 
 @receiver(pre_save, sender=ProcessingJob)
-@receiver(pre_save, sender=PlanningScenario)
 @receiver(pre_save, sender=FieldTask)
 def remember_status(sender, instance, raw, update_fields, **kwargs):
     if raw or (update_fields and 'status' not in update_fields):
@@ -33,7 +32,6 @@ def remember_status(sender, instance, raw, update_fields, **kwargs):
 
 
 @receiver(post_save, sender=ProcessingJob)
-@receiver(post_save, sender=PlanningScenario)
 @receiver(post_save, sender=FieldTask)
 def status_changed(sender, instance, created, raw, update_fields, **kwargs):
     if raw or (update_fields and 'status' not in update_fields):
@@ -42,8 +40,6 @@ def status_changed(sender, instance, created, raw, update_fields, **kwargs):
         return
     if sender is ProcessingJob and instance.status == 'completed':
         notify('processing_completed', f'اكتملت المعالجة {instance.pk}', Q(pk=instance.initiated_by_id))
-    elif sender is PlanningScenario and instance.status == 'approved':
-        notify('plan_approved', f'تم اعتماد الخطة {instance.scenario_name}', GOV)
     elif sender is FieldTask:
         recipients = Q(pk=instance.assigned_user_id) if instance.assigned_user_id else Q(role__role_name='field_team')
         if created:

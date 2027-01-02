@@ -15,10 +15,6 @@ class IsGovernmentEmployee(RolePermission):
     allowed_roles = ('gov_employee',)
 
 
-class CanSubmitPlan(IsGovernmentEmployee):
-    pass
-
-
 class IsEngineer(RolePermission):
     allowed_roles = ('engineer',)
 

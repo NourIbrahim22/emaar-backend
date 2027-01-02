@@ -3,7 +3,7 @@ from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import Role, User
-from apps.costs.models import (PlanningScenario, ReconstructionProject, MaterialPrice,
+from apps.costs.models import (ReconstructionProject, MaterialPrice,
                                ProjectBOQ, FundingAllocation)
 from apps.geoassets.models import AdminBoundary, SpatialAsset, VitalFacility
 from .models import AuditLog, ProcessingJob
@@ -14,7 +14,7 @@ class IntegrationTests(APITestCase):
         for role in ('engineer', 'field_team', 'gov_employee', 'donor'):
             setattr(self, role, User.objects.create_user(
                 username=role, email=f'{role}@example.org', password='Test-Only_1982',
-                role=Role.objects.get(role_name=role)))
+                role=Role.objects.get_or_create(role_name=role)[0]))
         region = AdminBoundary.objects.create(p_code='SY01', governorate_district='Test')
         self.asset = SpatialAsset.objects.create(p_code=region, area_sqm=5, damage_level='major',
                                                  geometry=Polygon.from_bbox((36, 34, 37, 35)))
@@ -82,14 +82,11 @@ class IntegrationTests(APITestCase):
         self.assertTrue(self.client.patch(base+'notifications/'+first['id']+'/read/').data['is_read'])
 
     def test_budget(self):
-        plan = PlanningScenario.objects.create(created_by=self.engineer, scenario_name='A', tested_weights={})
-        plan.status = 'approved'
-        plan.save()
         project = ReconstructionProject.objects.create(project_name='A', allocated_budget=10)
         FundingAllocation.objects.create(project=project, donor_user=self.donor, allocated_amount=10)
         material = MaterialPrice.objects.create(material_name='A', unit_price=6)
         item = ProjectBOQ.objects.create(project=project, material=material, calculated_quantity=2,
                                          frozen_unit_price=6, total_item_cost=12)
         item.save()
-        self.assertEqual(self.gov_employee.notifications.count(), 2)
+        self.assertEqual(self.gov_employee.notifications.count(), 1)
         self.assertEqual(self.donor.notifications.count(), 1)
